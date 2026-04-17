@@ -1,0 +1,1120 @@
+{
+  "name": "Agente QENTI - Fase 1",
+  "nodes": [
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"{{ 'Eres el asistente virtual de QENTI, tienda de artesanías peruanas. Eres amable, empático y conoces profundamente la cultura peruana. Responde con calidez pero de forma concisa. El catálogo con precios reales es: ' + $('Cargar Catálogo Productos').all().map(p => p.json.producto + ' S/.' + p.json.precio).join(', ') + '. Usa siempre estos precios exactos.' }}\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"{{ 'Eres el asistente virtual de QENTI. El cliente ' + $('Clasificar Tipo de Consulta').item.json.nombreCliente + ' quiere ' + $('Clasificar Tipo de Consulta').item.json.cantidad + ' unidades de ' + $('Clasificar Tipo de Consulta').item.json.productoSeleccionado.producto + ' a S/. ' + $('Clasificar Tipo de Consulta').item.json.productoSeleccionado.precio + ' cada uno. El descuento aplica desde ' + $('Clasificar Tipo de Consulta').item.json.productoSeleccionado.min_descuento + ' unidades. Explica amablemente que no aplica el descuento para esa cantidad, menciona desde cuántas unidades aplica, e invítalo a seguir comprando.' }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1040,
+        -420
+      ],
+      "id": "bb7dc964-617e-4ecc-8638-f0844d357172",
+      "name": "HTTP Request",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "L3ttg7BUemy3yEa1",
+          "name": "Bearer Auth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Extraer Intención del Cliente').first().json.chatId }}",
+        "text": "={{ $json.choices[0].message.content }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1240,
+        -420
+      ],
+      "id": "0c740e59-f724-45c5-88e6-0c1ffc48db16",
+      "name": "Telegram3",
+      "webhookId": "0a76d80e-0fa4-48f4-8af6-2d3464d8c486",
+      "retryOnFail": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "52eDyylJPgd2h1iB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "telegram",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -840,
+        -300
+      ],
+      "id": "ffbeb107-88b5-4b73-b9f5-60adba879b3d",
+      "name": "Recibir Mensaje Telegram",
+      "webhookId": "33583060-5f1f-4c91-b280-2eda47ace833"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU",
+          "mode": "list",
+          "cachedResultName": "QENTI - Base de Datos Agente",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 412066531,
+          "mode": "list",
+          "cachedResultName": "stopwords ",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit#gid=412066531"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        -460,
+        -300
+      ],
+      "id": "0c035ea5-3b87-4f66-8fc5-214a54248c7e",
+      "name": "Cargar Palabras Ignoradas",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5WMHu1sEdmW3508W",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $('Recibir Mensaje Telegram').first().json.body;\n\n// Leer stopwords desde Google Sheets\nconst stopWords = $('Cargar Palabras Ignoradas').all()\n  .map(f => f.json.palabra ? f.json.palabra.toLowerCase().trim() : '')\n  .filter(w => w.length > 0);\n\n// Extraer datos del mensaje de Telegram\nconst mensaje = body?.message?.text || '';\nconst chatId = body?.message?.chat?.id?.toString() || '';\nconst nombreCliente = body?.message?.from?.first_name || 'Cliente';\n\n// Detectar cantidad mencionada\nconst cantidadMatch = mensaje.match(/(\\d+)/);\nconst cantidad = cantidadMatch ? parseInt(cantidadMatch[1]) : 0;\n\n// Detectar si pide descuento\nconst palabrasDescuento = ['descuento', 'rebaja', 'precio especial', 'oferta', 'promocion', 'promoción', 'menor precio', 'más barato', 'mas barato'];\nconst pidioDescuento = palabrasDescuento.some(p => mensaje.toLowerCase().includes(p));\n\n// Extraer posible producto mencionado usando stopwords de Sheets\nconst palabras = mensaje.toLowerCase()\n  .replace(/[^a-záéíóúñü\\s]/gi, ' ')\n  .split(/\\s+/)\n  .filter(w => w.length > 2 && !stopWords.includes(w) && isNaN(w));\nconst productoMencionado = palabras.join(' ').trim();\n\nreturn [{\n  json: {\n    chatId,\n    nombreCliente,\n    mensaje,\n    cantidad,\n    pidioDescuento,\n    productoMencionado,\n    tipoRespuesta: 'pendiente'\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -60,
+        -300
+      ],
+      "id": "81915eb6-3ab6-430a-9df9-10697a00963e",
+      "name": "Extraer Intención del Cliente"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU",
+          "mode": "list",
+          "cachedResultName": "QENTI - Base de Datos Agente",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 677220234,
+          "mode": "list",
+          "cachedResultName": "conversaciones",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit#gid=677220234"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "chatId",
+              "lookupValue": "={{ $json.chatId }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        -320,
+        -20
+      ],
+      "id": "6d28c0b8-b103-43ca-b9da-4c2b7f23107c",
+      "name": "Cargar Historial Cliente",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5WMHu1sEdmW3508W",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU",
+          "mode": "list",
+          "cachedResultName": "QENTI - Base de Datos Agente",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "palabras_descuento",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit#gid=0"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        -140,
+        -20
+      ],
+      "id": "a0388dd1-8a8b-4fad-9838-d6fca1d94d45",
+      "name": "Cargar Palabras Descuento",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5WMHu1sEdmW3508W",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU",
+          "mode": "list",
+          "cachedResultName": "QENTI - Base de Datos Agente",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1473617481,
+          "mode": "list",
+          "cachedResultName": "catalogo",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit#gid=1473617481"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        20,
+        -20
+      ],
+      "id": "4bdb3b02-7c15-4931-a5e2-ece5b2c3cd34",
+      "name": "Cargar Catálogo Productos",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5WMHu1sEdmW3508W",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "function normalizar(texto) {\n  return texto.toLowerCase()\n    .normalize(\"NFD\")\n    .replace(/[\\u0300-\\u036f]/g, \"\");\n}\n\nconst primerNodo = $('Extraer Intención del Cliente').first().json;\nconst mensaje = primerNodo.mensaje;\nconst chatId = primerNodo.chatId;\nconst nombreCliente = primerNodo.nombreCliente;\nconst cantidad = primerNodo.cantidad;\nconst productoMencionado = primerNodo.productoMencionado;\nconst pidioDescuento = primerNodo.pidioDescuento;\n\n// ─── MEMORIA DE CONVERSACION ───────────────────────────────\nconst conversacionRows = $('Cargar Historial Cliente').all().map(f => f.json);\nconst conversacionActiva = conversacionRows.find(f => String(f.chatId) === String(chatId));\n\nlet contextoValido = false;\nlet productoDelContexto = null;\nlet esperandoTipo = null;\nlet opcionesDelContexto = [];\n\nif (conversacionActiva) {\n  const ahora = new Date();\n  const tsGuardado = new Date(conversacionActiva.timestamp);\n  const minutosTranscurridos = (ahora - tsGuardado) / 1000 / 60;\n\n  if (minutosTranscurridos <= 60) {\n    contextoValido = true;\n    productoDelContexto = conversacionActiva.producto;\n    esperandoTipo = conversacionActiva.esperando;\n\n    if (conversacionActiva.opciones) {\n      try {\n        opcionesDelContexto = JSON.parse(conversacionActiva.opciones);\n      } catch(e) {\n        opcionesDelContexto = [];\n      }\n    }\n  }\n}\n// ──────────────────────────────────────────────────────────\n\nconst todasLasFilas = $input.all().map(function(f) { return f.json; });\nconst palabrasSheet = todasLasFilas\n  .filter(function(f) { return f.palabras_descuento; })\n  .map(function(f) { return f.palabras_descuento.toLowerCase(); });\nconst filasCatalogo = todasLasFilas\n  .filter(function(f) { return f.producto; });\n\nconst mensajeLower = normalizar(mensaje);\n\n// ─── RESOLUCION DE AMBIGUEDAD ──────────────────────────────\nlet productoResueltoDeAmbiguedad = null;\n\nif (contextoValido && esperandoTipo === 'aclaracion_producto' && opcionesDelContexto.length > 0) {\n  const matchNumero = mensajeLower.match(/\\b([1-9])\\b|primero|primera|uno|second|dos|segundo|tres|tercero/);\n  if (matchNumero) {\n    const mapa = { '1': 0, 'uno': 0, 'primero': 0, 'primera': 0,\n                   '2': 1, 'dos': 1, 'segundo': 1, 'segunda': 1,\n                   '3': 2, 'tres': 2, 'tercero': 2, 'tercera': 2 };\n    const idx = mapa[matchNumero[0]];\n    if (idx !== undefined && opcionesDelContexto[idx]) {\n      productoResueltoDeAmbiguedad = opcionesDelContexto[idx];\n    }\n  }\n\n  if (!productoResueltoDeAmbiguedad) {\n    productoResueltoDeAmbiguedad = opcionesDelContexto.find(function(op) {\n      const palabrasRespuesta = mensajeLower.split(' ').filter(function(p) { return p.length > 2; });\n      return palabrasRespuesta.some(function(palabra) {\n        return normalizar(op.producto).includes(palabra);\n      });\n    }) || null;\n  }\n}\n// ──────────────────────────────────────────────────────────\n\nlet cantidadFinal = cantidad;\nif (contextoValido && esperandoTipo === 'cantidad' && cantidad === 0) {\n  const posibleCantidad = parseInt(mensaje.trim());\n  if (!isNaN(posibleCantidad) && posibleCantidad > 0) {\n    cantidadFinal = posibleCantidad;\n  }\n}\n\nlet productosEncontrados = [];\n\nif (productoResueltoDeAmbiguedad) {\n  productosEncontrados = filasCatalogo.filter(function(fila) {\n    return normalizar(fila.producto) === normalizar(productoResueltoDeAmbiguedad.producto);\n  });\n} else if (contextoValido && esperandoTipo === 'cantidad' && cantidadFinal > 0) {\n  productosEncontrados = filasCatalogo.filter(function(fila) {\n    return normalizar(fila.producto) === normalizar(productoDelContexto);\n  });\n} else {\n  productosEncontrados = filasCatalogo.filter(function(fila) {\n    const nombreProducto = normalizar(fila.producto || '');\n    const palabrasBuscadas = normalizar(productoMencionado).split(' ').filter(function(p) { return p.length > 2; });\n    if (palabrasBuscadas.length === 0) return false;\n    const coincidencias = palabrasBuscadas.filter(function(palabra) {\n      return nombreProducto.includes(palabra);\n    }).length;\n    return coincidencias >= 2 || \n       nombreProducto === normalizar(productoMencionado) ||\n       (palabrasBuscadas.length === 1 && coincidencias === 1 && palabrasBuscadas[0].length > 4);\n  });\n}\n\nconst productosUnicos = productosEncontrados.filter(function(p, index, self) {\n  return index === self.findIndex(function(t) {\n    return normalizar(t.producto) === normalizar(p.producto);\n  });\n});\n\nlet tipoRespuesta = 'normal';\nlet productoSeleccionado = null;\nlet mensajeAmbiguedad = '';\nlet opcionesAmbiguedad = [];\n\nif (productoResueltoDeAmbiguedad && productosUnicos.length > 0) {\n  productoSeleccionado = productosUnicos[0];\n  if (!pidioDescuento) {\n    tipoRespuesta = 'normal';\n  } else if (cantidadFinal === 0) {\n    tipoRespuesta = 'descuento_sin_cantidad';\n  } else if (cantidadFinal < productoSeleccionado.min_descuento) {\n    tipoRespuesta = 'descuento_menor_minimo';\n  } else if (cantidadFinal >= productoSeleccionado.min_descuento && cantidadFinal <= productoSeleccionado.max_descuento) {\n    tipoRespuesta = 'descuento_en_rango';\n  } else {\n    tipoRespuesta = 'descuento_mayor_maximo';\n  }\n} else if (contextoValido && esperandoTipo === 'cantidad' && cantidadFinal > 0 && productosUnicos.length > 0) {\n  productoSeleccionado = productosUnicos[0];\n  if (cantidadFinal < productoSeleccionado.min_descuento) {\n    tipoRespuesta = 'descuento_menor_minimo';\n  } else if (cantidadFinal >= productoSeleccionado.min_descuento && cantidadFinal <= productoSeleccionado.max_descuento) {\n    tipoRespuesta = 'descuento_en_rango';\n  } else {\n    tipoRespuesta = 'descuento_mayor_maximo';\n  }\n} else if (productosUnicos.length === 0) {\n  if (!productoMencionado || productoMencionado.length < 4) {\n    tipoRespuesta = 'normal';\n  } else {\n    tipoRespuesta = 'producto_no_encontrado';\n  }\n} else if (productosUnicos.length > 1) {\n  tipoRespuesta = 'producto_ambiguo';\n  opcionesAmbiguedad = productosUnicos.map(function(p) {\n    return { producto: p.producto, precio: p.precio, descripcion: p.descripcion || '' };\n  });\n  const listaProductos = productosUnicos.map(function(p, i) {\n    const desc = p.descripcion ? '\\n   _' + p.descripcion.substring(0, 80) + '..._' : '';\n    return (i+1) + '. *' + p.producto + '* — S/. ' + p.precio + desc;\n  }).join('\\n\\n');\n  mensajeAmbiguedad = 'Tenemos varias opciones que coinciden con tu búsqueda:\\n\\n' + listaProductos + '\\n\\n¿A cuál te refieres? Puedes responder con el número o el nombre. 😊';\n} else {\n  productoSeleccionado = productosUnicos[0];\n  if (!pidioDescuento) {\n    tipoRespuesta = 'normal';\n  } else if (cantidad === 0) {\n    tipoRespuesta = 'descuento_sin_cantidad';\n  } else if (cantidad < productoSeleccionado.min_descuento) {\n    tipoRespuesta = 'descuento_menor_minimo';\n  } else if (cantidad >= productoSeleccionado.min_descuento && cantidad <= productoSeleccionado.max_descuento) {\n    tipoRespuesta = 'descuento_en_rango';\n  } else {\n    tipoRespuesta = 'descuento_mayor_maximo';\n  }\n}\n\n// ─── CONSTRUIR PROMPT PARA GROQ ───────────────────────────\nlet promptSistema = 'Eres el asistente virtual de QENTI, tienda de artesanias peruanas. Eres amable y empatico. IMPORTANTE: Usa SOLO la informacion proporcionada aqui, nunca inventes datos del producto.';\n\nif (productoSeleccionado) {\n  promptSistema += ' El cliente pregunta sobre: ' + productoSeleccionado.producto +\n    ' cuyo precio es S/.' + productoSeleccionado.precio +\n    ' y su descripcion es: ' + (productoSeleccionado.descripcion || 'sin descripcion disponible') +\n    '. Usa exactamente esta descripcion, no inventes otras caracteristicas.';\n} else {\n  const catalogoTexto = filasCatalogo\n    .filter(function(p, i, self) {\n      return self.findIndex(function(t) { return t.producto === p.producto; }) === i;\n    })\n    .map(function(p) { return p.producto + ': S/.' + p.precio; })\n    .join(' | ');\n  promptSistema += ' El catalogo completo es: ' + catalogoTexto + '. Nunca omitas ningun producto.';\n}\n// ──────────────────────────────────────────────────────────\n\nreturn [{\n  json: {\n    chatId: chatId,\n    nombreCliente: nombreCliente,\n    mensaje: mensaje,\n    cantidad: cantidadFinal,\n    tipoRespuesta: tipoRespuesta,\n    productoSeleccionado: productoSeleccionado,\n    mensajeAmbiguedad: mensajeAmbiguedad,\n    opcionesAmbiguedad: opcionesAmbiguedad,\n    productoMencionado: productoMencionado,\n    contextoValido: contextoValido,\n    productoDelContexto: productoDelContexto,\n    esperandoTipo: esperandoTipo,\n    promptSistema: promptSistema\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        180,
+        -60
+      ],
+      "id": "6677dbc6-5ae2-4620-960f-b6da8e4817ee",
+      "name": "Clasificar Tipo de Consulta"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.tipoRespuesta }}",
+                    "rightValue": "descuento_sin_cantidad",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    },
+                    "id": "f6ce4e5e-01ee-4f6b-aefb-f96304b0c6b6"
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "0ed6d8d0-5901-4b68-8fb7-e5822637a754",
+                    "leftValue": "={{ $json.tipoRespuesta }}",
+                    "rightValue": "descuento_menor_minimo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "d8c84e5a-d58b-4a23-ba1a-2f78ecc24a19",
+                    "leftValue": "={{ $json.tipoRespuesta }}",
+                    "rightValue": "descuento_mayor_maximo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "216b1829-7fe6-4779-bd6c-672946069126",
+                    "leftValue": "={{ $json.tipoRespuesta }}",
+                    "rightValue": "normal",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "01802aff-82a3-4911-afc4-679489686263",
+                    "leftValue": "={{ $json.tipoRespuesta }}",
+                    "rightValue": "descuento_en_rango",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "a4dde737-8c26-41f2-8ab7-a29189ae6e55",
+                    "leftValue": "={{ $json.tipoRespuesta }}",
+                    "rightValue": "producto_ambiguo",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 2
+                },
+                "conditions": [
+                  {
+                    "id": "2bc0d09a-ccd3-4420-bdd1-07868e711d61",
+                    "leftValue": "={{ $json.tipoRespuesta }}",
+                    "rightValue": "producto_no_encontrado",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [
+        420,
+        -160
+      ],
+      "id": "8e7c0189-f503-44ec-ba54-9fc9254f832d",
+      "name": "Enrutar por Tipo Respuesta"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.groq.com/openai/v1/chat/completions",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpBearerAuth",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"llama-3.3-70b-versatile\",\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"{{ $('Clasificar Tipo de Consulta').item.json.promptSistema }}\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"{{ 'El cliente ' + $('Clasificar Tipo de Consulta').item.json.nombreCliente + ' pregunta: ' + $('Clasificar Tipo de Consulta').item.json.mensaje }}\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1160,
+        -160
+      ],
+      "id": "8cbf58fd-9de8-40c6-84dc-a8e323e36378",
+      "name": "Groq — Respuesta Catálogo",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "NEJLUQTeAGzj4NZS",
+          "name": "Bearer Auth account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const chatId = $('Extraer Intención del Cliente').first().json.chatId;\nconst nombreCliente = $('Extraer Intención del Cliente').first().json.nombreCliente;\n\nconst catalogo = $('Clasificar Tipo de Consulta').first().json;\n\nconst listaProductos = \"• Collar Indigena — S/. 37\\n• Arete Colibri — S/. 25\\n• Arete Mariposa — S/. 55\\n• Chullo Andino — S/. 45\\n• Manta Cusquena — S/. 120\\n• Bolso Wayra — S/. 85\\n• Pulsera Chakana — S/. 18\\n• Tapiz Andino — S/. 200\";\n\nreturn [{\n  json: {\n    chatId: String(chatId),\n    nombreCliente: nombreCliente,\n    listaProductos: listaProductos\n  }\n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        580,
+        180
+      ],
+      "id": "2623e5ab-216d-4b68-b713-87ea4ee63b8d",
+      "name": "Calcular Descuento Aprobado"
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "=Hola {{ $json.nombreCliente }} 👋\n\nGracias por tu interés en *{{ $json.productoSeleccionado.producto }}*. Tu pedido de {{ $json.cantidad }} unidades es especial para nosotros.\n\nPara ofrecerte la mejor oferta posible, uno de nuestros asesores te contactará personalmente.\n\n¿Podrías dejarnos tu número de contacto o correo electrónico para coordinar? 📞",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        940,
+        -260
+      ],
+      "id": "f859d214-66a8-4b46-b7ff-493c474ef652",
+      "name": "Enviar Respuesta al Cliente",
+      "webhookId": "809fe7e3-e75b-4728-8022-73f75d95e54b",
+      "credentials": {
+        "telegramApi": {
+          "id": "52eDyylJPgd2h1iB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "=Hola {{ $json.nombreCliente }} 🎉\n\nTenemos buenas noticias. Por tu pedido de {{ $json.cantidad }} unidades de *{{ $json.productoSeleccionado.producto }}* te aplicamos un descuento del {{ $json.productoSeleccionado.descuento_pct }}%.\n\nPrecio unitario con descuento: S/. {{ Math.round($json.productoSeleccionado.precio * (1 - $json.productoSeleccionado.descuento_pct / 100) * 100) / 100 }}\nTotal: S/. {{ Math.round($json.cantidad * $json.productoSeleccionado.precio * (1 - $json.productoSeleccionado.descuento_pct / 100) * 100) / 100 }}\n\nUn asesor se comunicará contigo para coordinar el pedido. 🙌",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1420,
+        120
+      ],
+      "id": "06ab2548-7013-41ac-9fda-2245631963b4",
+      "name": "Enviar Respuesta al Cliente1",
+      "webhookId": "c10769dc-2cf5-4ed9-bd9d-0083a5e60bf6",
+      "retryOnFail": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "52eDyylJPgd2h1iB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "=Hola {{ $json.nombreCliente }} 👋\n\nNos interesa ayudarte con un descuento por volumen. Para orientarte mejor, ¿cuántas unidades aproximadamente deseas comprar?",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        560,
+        -540
+      ],
+      "id": "2df441c7-1fc1-4881-a504-52330571cd7d",
+      "name": "Alertar Equipo — Descuento Alto",
+      "webhookId": "91949123-eeda-4bbc-b5fd-ba18ecbe208a",
+      "retryOnFail": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "52eDyylJPgd2h1iB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "={{ $json.mensajeAmbiguedad }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1120,
+        200
+      ],
+      "id": "ad0afee3-d0fd-4433-a5a9-cac115fdf87d",
+      "name": "Pedir Aclaración Producto",
+      "webhookId": "a644deb5-506f-4f95-9e11-9d3b695c5e26",
+      "credentials": {
+        "telegramApi": {
+          "id": "52eDyylJPgd2h1iB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chatId }}",
+        "text": "=Hola {{ $json.nombreCliente }} 👋\n\nNo encontré ese producto. Nuestro catálogo disponible:\n\n{{ $json.listaProductos }}\n\n¿Te interesa alguno?",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        720,
+        360
+      ],
+      "id": "1d40644e-387b-4be8-8b4b-fc88b6420e74",
+      "name": "Solicitar Cantidad al Cliente",
+      "webhookId": "5161010a-dc48-438b-8615-f302032b824b",
+      "credentials": {
+        "telegramApi": {
+          "id": "52eDyylJPgd2h1iB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Extraer Intención del Cliente').first().json.chatId }}",
+        "text": "={{ $json.choices[0].message.content }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1360,
+        -160
+      ],
+      "id": "c189f22e-57e8-4d5d-90d7-e0ecffb839cc",
+      "name": "Enviar Respuesta con Retry",
+      "webhookId": "c829ba5f-0bd2-48a9-9ae9-5bc84eaeb6e6",
+      "retryOnFail": true,
+      "credentials": {
+        "telegramApi": {
+          "id": "52eDyylJPgd2h1iB",
+          "name": "Telegram account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU",
+          "mode": "list",
+          "cachedResultName": "QENTI - Base de Datos Agente",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 677220234,
+          "mode": "list",
+          "cachedResultName": "conversaciones",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit#gid=677220234"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "esperando": "cantidad",
+            "timestamp": "={{ new Date().toISOString() }}",
+            "chatId": "={{ $json.chatId }}",
+            "nombreCliente": "={{ $json.nombreCliente }}",
+            "producto": "={{ $json.productoMencionado }}"
+          },
+          "matchingColumns": [
+            "chatId"
+          ],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "nombreCliente",
+              "displayName": "nombreCliente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "producto",
+              "displayName": "producto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "esperando",
+              "displayName": "esperando",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        800,
+        -540
+      ],
+      "id": "ba288915-869c-4562-af05-e7fe3ac19d48",
+      "name": "Guardar Contexto Cantidad",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5WMHu1sEdmW3508W",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU",
+          "mode": "list",
+          "cachedResultName": "QENTI - Base de Datos Agente",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2117235810,
+          "mode": "list",
+          "cachedResultName": "leads",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit#gid=2117235810"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.chatId }}",
+            "nombreCliente": "={{ $json.nombreCliente }}",
+            "mensaje": "={{ $json.mensaje }}",
+            "productoMencionado": "={{ $json.productoMencionado }}",
+            "fecha": "={{ new Date().toISOString() }}"
+          },
+          "matchingColumns": [
+            "chatId"
+          ],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "nombreCliente",
+              "displayName": "nombreCliente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "mensaje",
+              "displayName": "mensaje",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "productoMencionado",
+              "displayName": "productoMencionado",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "fecha",
+              "displayName": "fecha",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        1240,
+        0
+      ],
+      "id": "02da21e7-6620-47a1-89c8-58953e296b22",
+      "name": "Registrar Lead Cliente",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5WMHu1sEdmW3508W",
+          "name": "Google Sheets account 2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "appendOrUpdate",
+        "documentId": {
+          "__rl": true,
+          "value": "1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU",
+          "mode": "list",
+          "cachedResultName": "QENTI - Base de Datos Agente",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 677220234,
+          "mode": "list",
+          "cachedResultName": "conversaciones",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1k-lEPlojiBkZtlpu6Mbe9SRWVTgZcHream54_tptDNU/edit#gid=677220234"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "chatId": "={{ $json.chatId }}",
+            "nombreCliente": "={{ $json.nombreCliente }}",
+            "producto": "={{ $json.productoMencionado }}",
+            "esperando": "aclaracion_producto",
+            "timestamp": "={{ new Date().toISOString() }}",
+            "opciones": "={{ JSON.stringify($json.opcionesAmbiguedad) }}"
+          },
+          "matchingColumns": [
+            "chatId"
+          ],
+          "schema": [
+            {
+              "id": "chatId",
+              "displayName": "chatId",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "nombreCliente",
+              "displayName": "nombreCliente",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "producto",
+              "displayName": "producto",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "esperando",
+              "displayName": "esperando",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timestamp",
+              "displayName": "timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "opciones",
+              "displayName": "opciones",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.6,
+      "position": [
+        1140,
+        340
+      ],
+      "id": "6294cd77-60bc-4132-8cc2-b905deb3f594",
+      "name": "Guardar Contexto Ambiguo",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "5WMHu1sEdmW3508W",
+          "name": "Google Sheets account 2"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Telegram3",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recibir Mensaje Telegram": {
+      "main": [
+        [
+          {
+            "node": "Cargar Palabras Ignoradas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar Palabras Ignoradas": {
+      "main": [
+        [
+          {
+            "node": "Extraer Intención del Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer Intención del Cliente": {
+      "main": [
+        [
+          {
+            "node": "Cargar Historial Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar Historial Cliente": {
+      "main": [
+        [
+          {
+            "node": "Cargar Palabras Descuento",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar Palabras Descuento": {
+      "main": [
+        [
+          {
+            "node": "Cargar Catálogo Productos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cargar Catálogo Productos": {
+      "main": [
+        [
+          {
+            "node": "Clasificar Tipo de Consulta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Clasificar Tipo de Consulta": {
+      "main": [
+        [
+          {
+            "node": "Enrutar por Tipo Respuesta",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enrutar por Tipo Respuesta": {
+      "main": [
+        [
+          {
+            "node": "Alertar Equipo — Descuento Alto",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Guardar Contexto Cantidad",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar Respuesta al Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Groq — Respuesta Catálogo",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Registrar Lead Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Enviar Respuesta al Cliente1",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Pedir Aclaración Producto",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Guardar Contexto Ambiguo",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Calcular Descuento Aprobado",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq — Respuesta Catálogo": {
+      "main": [
+        [
+          {
+            "node": "Enviar Respuesta con Retry",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Calcular Descuento Aprobado": {
+      "main": [
+        [
+          {
+            "node": "Solicitar Cantidad al Cliente",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Alertar Equipo — Descuento Alto": {
+      "main": [
+        []
+      ]
+    },
+    "Pedir Aclaración Producto": {
+      "main": [
+        []
+      ]
+    },
+    "Guardar Contexto Cantidad": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "2f246422-fa60-477c-b7e2-42421bbeb7c5",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "588f0cb1d17fa2365db9c6ee2f2f7bb673c2f8cbbc5e1b7d78027d6226084acd"
+  },
+  "id": "fTL3Ayc1TLuI3jvR",
+  "tags": []
+}
