@@ -9,6 +9,11 @@
 > Agente conversacional de ventas construido con IA generativa que atiende clientes por Telegram, interpreta consultas en lenguaje natural, aplica lógica de descuentos desde una base de datos dinámica y mantiene memoria de conversación entre sesiones.
 
 ---
+## 🖼️ Workflow
+
+![Agente QENTI Workflow](./workflow_qenti.png)
+
+---
 
 ## 📌 ¿Qué hace el agente?
 
